@@ -169,6 +169,11 @@ services:
       interval: 2s
       timeout: 30s
       retries: 30
+      # Anti piège quai « stale upstream » : sans start_period le hash du service
+      # reste identique sur un redeploy sans changement -> le frontend n'est pas
+      # recréé et Traefik renvoie 502 (constaté sur stg-pharmtek). Le start_period
+      # change le rendu et force la recréation à chaque deploy.
+      start_period: ${FRONTEND_START_PERIOD:-10s}
 
   websocket:
     <<: *frappe_service
