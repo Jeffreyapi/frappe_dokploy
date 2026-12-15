@@ -127,6 +127,17 @@ services:
       S3_BACKUP_SECRET_KEY: ${S3_BACKUP_SECRET_KEY:-}
       S3_ENDPOINT_URL:      ${S3_ENDPOINT_URL:-}
       BACKUP_LOCAL_KEEP:    ${BACKUP_LOCAL_KEEP:-}
+      # Connecteur BI Superset (contrat: pharmtek_crm/bi/superset/config.py + embedding.py).
+      # Toutes optionnelles : un site sans BI reste inchangé (PHARMTEK_BI_ENABLED=false).
+      PHARMTEK_BI_ENABLED:              ${PHARMTEK_BI_ENABLED:-false}
+      PHARMTEK_BI_FRAPPE_ORIGIN:        ${PHARMTEK_BI_FRAPPE_ORIGIN:-}
+      PHARMTEK_BI_QUALIFIED_DASHBOARDS: ${PHARMTEK_BI_QUALIFIED_DASHBOARDS:-}
+      PHARMTEK_SUPERSET_PUBLIC_URL:     ${PHARMTEK_SUPERSET_PUBLIC_URL:-}
+      PHARMTEK_SUPERSET_API_URL:        ${PHARMTEK_SUPERSET_API_URL:-}
+      PHARMTEK_SUPERSET_ALLOW_HTTP:     ${PHARMTEK_SUPERSET_ALLOW_HTTP:-false}
+      PHARMTEK_SUPERSET_INSTANCE_KEY:   ${PHARMTEK_SUPERSET_INSTANCE_KEY:-}
+      PHARMTEK_SUPERSET_USERNAME:       ${PHARMTEK_SUPERSET_USERNAME:-}
+      PHARMTEK_SUPERSET_PASSWORD:       ${PHARMTEK_SUPERSET_PASSWORD:-}
     healthcheck:
       test: ["CMD", "wait-for-it", "0.0.0.0:8000"]
       interval: 2s
