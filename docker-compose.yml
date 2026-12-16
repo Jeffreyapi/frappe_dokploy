@@ -90,6 +90,7 @@ services:
       SKIP_FIXTURES:        ${SKIP_FIXTURES:-}
       APPS:                 ${APPS:-}
       UPDATE_APPS:          ${UPDATE_APPS:-}
+      UNINSTALL_APPS:       ${UNINSTALL_APPS:-}
       REDIS_CACHE:          ${REDIS_CACHE:-redis-cache:6379}
       REDIS_QUEUE:          ${REDIS_QUEUE:-redis-queue:6379}
       SOCKETIO_PORT:        ${SOCKETIO_PORT:-9000}
@@ -320,6 +321,7 @@ networks:
 # ENABLE_DB                    1 = DB incluse, 0 = DB externe     1
 # APPS                         Apps à installer sur le site       (vide)
 # RESTORE                      1 = restaurer depuis S3            0
+# UNINSTALL_APPS               Apps à désinstaller (update seul)  (vide)
 # S3_BACKUP_BUCKET             Bucket S3 pour backups             (vide)
 # S3_ENDPOINT_URL              Endpoint S3 compatible             (vide)
 # FRONTEND_PORT                Port exposé en local               8080

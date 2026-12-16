@@ -62,12 +62,72 @@ migration_failed() {
   log "Operation failed ($status). Maintenance retained. Fix the cause and rerun update."
   exit "$status"
 }
+parse_uninstall_apps() {
+  # Remplit UNINSTALL_LIST avec les noms Frappe de UNINSTALL_APPS, dans l'ordre reçu (dépendantes
+  # d'abord : c'est l'appelant, Quai, qui l'ordonne). Exécutée dans le shell courant : un nom
+  # invalide arrête tout avant que le moindre `bench` ne tourne.
+  UNINSTALL_LIST=()
+  local list="${UNINSTALL_APPS:-}" app names=()
+  [[ -n "$list" ]] || return 0
+  IFS=',' read -ra names <<< "$list"
+  for app in "${names[@]}"; do
+    [[ "$app" =~ ^[a-z][a-z0-9_]*$ ]] || die "Invalid app name in UNINSTALL_APPS"
+    [[ "$app" != frappe ]] || die "frappe cannot be uninstalled"
+    UNINSTALL_LIST+=("$app")
+  done
+}
+is_installed() {
+  # 0 = installée, 1 = absente. Une liste illisible n'est PAS « absente » : on s'arrête, sinon une
+  # panne de `bench` ferait passer une désinstallation ratée pour réussie.
+  local listing rc=0
+  listing="$(bench --site "$SITE_NAME" list-apps --format json)" || die "Cannot list the apps of $SITE_NAME"
+  python3 -c '
+import json, sys
+try:
+    apps = json.loads(sys.argv[2])[sys.argv[3]]
+except Exception:
+    sys.exit(2)
+sys.exit(0 if sys.argv[1] in apps else 1)' "$1" "$listing" "$SITE_NAME" || rc=$?
+  [[ $rc -le 1 ]] || die "Cannot read the app list of $SITE_NAME"
+  return "$rc"
+}
+uninstall_apps() {
+  # `bench uninstall-app` charge le code de l'app (hooks before_uninstall) : l'image courante doit
+  # donc encore la contenir. Idempotent : une app déjà absente du site est ignorée, ce qui permet
+  # de rejouer l'opération après un échec partiel. `--no-backup` : la sauvegarde se prend avant,
+  # vers S3 (une copie locale dans le volume ne protégerait rien). Le premier échec arrête tout
+  # (trap ERR → maintenance conservée) : les autres services n'attendent que ce conteneur.
+  local app
+  parse_uninstall_apps
+  [[ ${#UNINSTALL_LIST[@]} -gt 0 ]] || return 0
+  for app in "${UNINSTALL_LIST[@]}"; do
+    if is_installed "$app"; then
+      log "Uninstalling $app"
+      bench --site "$SITE_NAME" uninstall-app "$app" --yes --no-backup
+    else
+      log "$app is not installed, nothing to uninstall"
+    fi
+  done
+  for app in "${UNINSTALL_LIST[@]}"; do
+    ! is_installed "$app" || die "$app is still installed after uninstall-app"
+  done
+}
 install_apps() {
   python3 "$SCRIPT_DIR/apply_config.py" --bench "$PWD" --scope site --site "$SITE_NAME"
-  local apps installed app
+  local apps installed app kept=()
   apps="${APPS:-}"
   if [[ -z "$apps" ]]; then
-    apps="$(python3 -c 'import json; print(",".join(a["name"] for a in json.load(open("/opt/apps-manifest.json"))))')"
+    apps="$(python3 -c 'import json,sys; print(",".join(a["name"] for a in json.load(open(sys.argv[1]))))' "${APPS_MANIFEST:-/opt/apps-manifest.json}")"
+  fi
+  # Une app en cours de désinstallation ne doit jamais être réinstallée dans le même passage, même
+  # si elle figure encore dans le manifeste de l'image (APPS vide = tout le manifeste).
+  parse_uninstall_apps
+  if [[ ${#UNINSTALL_LIST[@]} -gt 0 && -n "$apps" ]]; then
+    IFS=',' read -ra app_names <<< "$apps"
+    for app in "${app_names[@]}"; do
+      [[ " ${UNINSTALL_LIST[*]} " == *" $app "* ]] || kept+=("$app")
+    done
+    apps="$(IFS=,; echo "${kept[*]:-}")"
   fi
   # Frappe seul : `new-site` l'a déjà installé, il n'y a rien d'autre à installer.
   if [[ -z "$apps" ]]; then
@@ -104,6 +164,12 @@ main() {
   : "${ADMIN_PASSWORD:?ADMIN_PASSWORD required}"
   [[ "$SITE_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ && "$SITE_NAME" != *..* ]] || die "Invalid site name"
   local action="${1:-update}"
+  parse_uninstall_apps
+  # Désinstaller n'a de sens que sur un site existant, dans son état courant : jamais à la création
+  # ni après une restauration (qui réinstallerait les apps du backup).
+  if [[ -n "${UNINSTALL_APPS:-}" && ( "$action" == create || "$action" == restore ) ]]; then
+    die "UNINSTALL_APPS is only supported by the update action"
+  fi
   wait_prereqs
   sync_apps_list
   configure_common
@@ -128,6 +194,7 @@ main() {
       ensure_encryption_key
       enable_maintenance
       trap migration_failed ERR
+      uninstall_apps
       install_apps
       migrate_site
       disable_maintenance
