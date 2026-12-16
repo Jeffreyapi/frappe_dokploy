@@ -14,7 +14,7 @@ def test_common_site_config_is_created_before_the_first_global_set_config():
 def test_an_empty_app_list_means_frappe_only_not_a_failure():
     text = SITE_SH.read_text()
     assert 'die "No apps selected for installation"' not in text
-    start = text.index("install_apps() {")
+    start = text.index("\ninstall_apps() {")
     body = text[start : text.index("\n}\n", start)]
     empty_branch = body.index('if [[ -z "$apps" ]]; then\n    log "No additional apps')
     assert "return 0" in body[empty_branch : empty_branch + 200]
